@@ -1,0 +1,31 @@
+﻿[ExtensionOf(formStr(SalesTable))]
+final class SalesTable_Extension
+{
+    public void init()
+    {
+        next init();
+
+        PurchParameters purchParameters = PurchParameters::find();
+        FormRun formRun = this as FormRun;
+        if (!formRun)
+            return;
+
+        boolean isEnabled = purchParameters ? purchParameters.SHNEnablePackingUM : false;
+
+        FormControl packingUnitCtrl = formRun.design().controlName("SHNPackingUnitID");
+        FormControl packingQtyCtrl  = formRun.design().controlName("SHNPackingQty");
+
+        if (packingUnitCtrl)
+        {
+            packingUnitCtrl.visible(isEnabled);
+            packingUnitCtrl.enabled(isEnabled);
+        }
+
+        if (packingQtyCtrl)
+        {
+            packingQtyCtrl.visible(isEnabled);
+            packingQtyCtrl.enabled(isEnabled);
+        }
+    }
+
+}

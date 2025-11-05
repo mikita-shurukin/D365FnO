@@ -1,0 +1,104 @@
+﻿final class PurchLineEventHandlers_Ext
+{
+    [PostHandlerFor(tableStr(PurchLine), tableMethodStr(PurchLine, insert))]
+    public static void PurchLine_insert_Post(XppPrePostArgs _args)
+    {
+        PurchLine purchLine = _args.getThis() as PurchLine;
+        if (!purchLine || !purchLine.ItemId)
+            return;
+
+        InventTableModule inventModule;
+        select firstOnly inventModule
+            where inventModule.ItemId == purchLine.ItemId
+               && inventModule.ModuleType == ModuleInventPurchSales::Purch;
+
+        if (inventModule && inventModule.SHNPackingUnitID)
+        {
+            purchLine.SHNPackingUnitID = inventModule.SHNPackingUnitID;
+            purchLine.doUpdate();
+        }
+    }
+
+    [FormDataFieldEventHandler(formDataFieldStr(PurchTable, PurchLine, SHNPackingQty), FormDataFieldEventType::Modified)]
+    public static void PurchTable_PackingQty_OnModified(FormDataObject sender, FormDataFieldEventArgs e)
+    {
+        PurchLine purchLine = sender.datasource().cursor();
+        if (!purchLine || !purchLine.SHNPackingUnitID)
+            return;
+
+        UnitOfMeasure uomFromRec, uomToRec;
+        select firstOnly uomFromRec where uomFromRec.Symbol == purchLine.SHNPackingUnitID;
+        select firstOnly uomToRec where uomToRec.Symbol == purchLine.PurchUnit;
+
+        if (!uomFromRec || !uomToRec)
+            return;
+
+        real convertedQty;
+        boolean conversionExists = true;
+
+        try
+        {
+            convertedQty = UnitOfMeasureConverter::convert(
+                purchLine.SHNPackingQty,
+                uomFromRec.RecId,
+                uomToRec.RecId,
+                NoYes::No);
+        }
+        catch
+        {
+            conversionExists = false;
+        }
+
+        if (!conversionExists)
+        {
+            warning(strFmt("Unable to convert quantity: no conversion between '%1' and '%2'.",
+                purchLine.SHNPackingUnitID, purchLine.PurchUnit));
+            return;
+        }
+
+        purchLine.PurchQty = convertedQty;
+        purchLine.doUpdate();
+    }
+
+    [FormDataFieldEventHandler(formDataFieldStr(PurchTable, PurchLine, PurchQty), FormDataFieldEventType::Modified)]
+    public static void PurchTable_PurchQty_OnModified(FormDataObject sender, FormDataFieldEventArgs e)
+    {
+        PurchLine purchLine = sender.datasource().cursor();
+        if (!purchLine || !purchLine.SHNPackingUnitID)
+            return;
+
+        UnitOfMeasure uomFromRec, uomToRec;
+        select firstOnly uomFromRec where uomFromRec.Symbol == purchLine.PurchUnit;
+        select firstOnly uomToRec where uomToRec.Symbol == purchLine.SHNPackingUnitID;
+
+        if (!uomFromRec || !uomToRec)
+            return;
+
+        real convertedQty;
+        boolean conversionExists = true;
+
+        try
+        {
+            convertedQty = UnitOfMeasureConverter::convert(
+                purchLine.PurchQty,
+                uomFromRec.RecId,
+                uomToRec.RecId,
+                NoYes::No);
+        }
+        catch
+        {
+            conversionExists = false;
+        }
+
+        if (!conversionExists)
+        {
+            warning(strFmt("Unable to convert packaging: no conversion between '%1' and '%2'.",
+                purchLine.PurchUnit, purchLine.SHNPackingUnitID));
+            return;
+        }
+
+        purchLine.SHNPackingQty = convertedQty;
+        purchLine.doUpdate();
+    }
+
+}

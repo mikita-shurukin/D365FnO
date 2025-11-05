@@ -1,0 +1,84 @@
+﻿final class InventTableModuleEventHandlers_Ext
+{
+    [PostHandlerFor(tableStr(InventTableModule), tableMethodStr(InventTableModule, insert))]
+    public static void InventTableModule_insert_Post(XppPrePostArgs _args)
+    {
+        InventTableModule inventModule = _args.getThis() as InventTableModule;
+        if (!inventModule)
+            return;
+
+        if (inventModule.ModuleType != ModuleInventPurchSales::Purch)
+            return;
+
+        if (inventModule.SHNPackingUnitID)
+            return;
+
+        if (inventModule.UnitId == 'PZ')
+        {
+            inventModule.SHNPackingUnitID = 'CS12';
+        }
+        else if (inventModule.UnitId == 'CS12')
+        {
+            inventModule.SHNPackingUnitID = 'CS12';
+        }
+
+        if (inventModule.SHNPackingUnitID)
+        {
+            inventModule.doUpdate();
+
+            InventTableModule inventModuleInv;
+            select firstOnly forupdate inventModuleInv
+                where inventModuleInv.ItemId == inventModule.ItemId
+                   && inventModuleInv.ModuleType == ModuleInventPurchSales::Invent;
+
+            if (inventModuleInv)
+            {
+                inventModuleInv.SHNPackingUnitID = inventModule.SHNPackingUnitID;
+                inventModuleInv.doUpdate();
+            }
+        }
+    }
+
+    [PostHandlerFor(tableStr(InventTableModule), tableMethodStr(InventTableModule, update))]
+    public static void InventTableModule_update_Post(XppPrePostArgs _args)
+    {
+        InventTableModule inventModule = _args.getThis() as InventTableModule;
+        if (!inventModule)
+            return;
+
+        if (inventModule.ModuleType != ModuleInventPurchSales::Purch)
+            return;
+
+        if (!inventModule.SHNPackingUnitID && inventModule.UnitId == 'PZ')
+        {
+            inventModule.SHNPackingUnitID = 'CS12';
+            inventModule.doUpdate();
+        }
+
+        if (inventModule.SHNPackingUnitID)
+        {
+            InventTableModule inventModuleInv;
+            select firstOnly forupdate inventModuleInv
+                where inventModuleInv.ItemId == inventModule.ItemId
+                   && inventModuleInv.ModuleType == ModuleInventPurchSales::Invent;
+
+            if (inventModuleInv && inventModuleInv.SHNPackingUnitID != inventModule.SHNPackingUnitID)
+            {
+                inventModuleInv.SHNPackingUnitID = inventModule.SHNPackingUnitID;
+                inventModuleInv.doUpdate();
+            }
+        }
+    }
+
+    [FormDataSourceEventHandler(formDataSourceStr(EcoResProductDetailsExtended, InventTableModule), FormDataSourceEventType::Activated)]
+    public static void EcoResProductDetailsExtended_InventTableModule_OnActivated(FormDataSource sender, FormDataSourceEventArgs e)
+    {
+        InventTableModule inventTableModule = sender.cursor();
+        if (inventTableModule && inventTableModule.ModuleType == ModuleInventPurchSales::Purch)
+        {
+            sender.research(true);
+            sender.refresh();
+        }
+    }
+
+}

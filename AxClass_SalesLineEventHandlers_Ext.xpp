@@ -1,0 +1,114 @@
+﻿final class SalesLineEventHandlers_Ext
+{
+    [PostHandlerFor(tableStr(SalesLine), tableMethodStr(SalesLine, insert))]
+    public static void SalesLine_insert_Post(XppPrePostArgs _args)
+    {
+        SalesLine salesLine = _args.getThis() as SalesLine;
+        if (!salesLine || !salesLine.ItemId)
+            return;
+
+        InventTableModule inventModule;
+        select firstOnly inventModule
+            where inventModule.ItemId == salesLine.ItemId
+               && inventModule.ModuleType == ModuleInventPurchSales::Sales;
+
+        if (inventModule && inventModule.SHNPackingUnitID)
+        {
+            salesLine.SHNPackingUnitID = inventModule.SHNPackingUnitID;
+            salesLine.doUpdate();
+        }
+    }
+
+    [FormDataFieldEventHandler(formDataFieldStr(SalesTable, SalesLine, SHNPackingQty), FormDataFieldEventType::Modified)]
+    public static void SalesTable_PackingQty_OnModified(FormDataObject sender, FormDataFieldEventArgs e)
+    {
+        SalesLine salesLine = sender.datasource().cursor();
+        PurchParameters purchParams = PurchParameters::find();
+
+        if (!purchParams || !purchParams.SHNEnablePackingUM)
+            return;
+
+        if (!salesLine || !salesLine.SHNPackingUnitID)
+            return;
+
+        UnitOfMeasure uomFromRec, uomToRec;
+        select firstOnly uomFromRec where uomFromRec.Symbol == salesLine.SHNPackingUnitID;
+        select firstOnly uomToRec where uomToRec.Symbol == salesLine.SalesUnit;
+
+        if (!uomFromRec || !uomToRec)
+            return;
+
+        real convertedQty;
+        boolean conversionExists = true;
+
+        try
+        {
+            convertedQty = UnitOfMeasureConverter::convert(
+                salesLine.SHNPackingQty,
+                uomFromRec.RecId,
+                uomToRec.RecId,
+                NoYes::No);
+        }
+        catch
+        {
+            conversionExists = false;
+        }
+
+        if (!conversionExists)
+        {
+            warning(strFmt("Unable to convert quantity: no conversion between '%1' and '%2'.",
+                salesLine.SHNPackingUnitID, salesLine.SalesUnit));
+            return;
+        }
+
+        salesLine.SalesQty = convertedQty;
+        salesLine.doUpdate();
+    }
+
+    [FormDataFieldEventHandler(formDataFieldStr(SalesTable, SalesLine, SalesQty), FormDataFieldEventType::Modified)]
+    public static void SalesTable_SalesQty_OnModified(FormDataObject sender, FormDataFieldEventArgs e)
+    {
+        SalesLine salesLine = sender.datasource().cursor();
+        PurchParameters purchParams = PurchParameters::find();
+
+        if (!purchParams || !purchParams.SHNEnablePackingUM)
+            return;
+
+        if (!salesLine || !salesLine.SHNPackingUnitID)
+            return;
+
+        UnitOfMeasure uomFromRec, uomToRec;
+        select firstOnly uomFromRec where uomFromRec.Symbol == salesLine.SalesUnit;
+        select firstOnly uomToRec where uomToRec.Symbol == salesLine.SHNPackingUnitID;
+
+        if (!uomFromRec || !uomToRec)
+            return;
+
+        real convertedQty;
+        boolean conversionExists = true;
+
+        try
+        {
+            convertedQty = UnitOfMeasureConverter::convert(
+                salesLine.SalesQty,
+                uomFromRec.RecId,
+                uomToRec.RecId,
+                NoYes::No);
+        }
+        catch
+        {
+            conversionExists = false;
+        }
+
+        if (!conversionExists)
+        {
+            warning(strFmt("Unable to convert packaging: no conversion between '%1' and '%2'.",
+                salesLine.SalesUnit, salesLine.SHNPackingUnitID));
+            return;
+        }
+
+        salesLine.SHNPackingQty = convertedQty;
+        salesLine.doUpdate();
+    }
+
+}
